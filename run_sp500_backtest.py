@@ -6,8 +6,10 @@ written to a timestamped `sp500_results` subfolder beside this script.
 from __future__ import annotations
 
 from datetime import datetime
+from io import StringIO
 from pathlib import Path
 import time
+from urllib.request import Request, urlopen
 
 from run_backtest import install_requirements_if_needed
 
@@ -20,7 +22,20 @@ def current_sp500() -> pd.DataFrame:
     """Get current members and translate dot-share-class symbols for Yahoo."""
     import pandas as pd
 
-    tables = pd.read_html(CONSTITUENTS_URL)
+    request = Request(
+        CONSTITUENTS_URL,
+        headers={
+            "User-Agent": "Backtest/1.0 (S&P 500 constituent data)",
+            "Accept": "text/html",
+        },
+    )
+    try:
+        with urlopen(request, timeout=30) as response:
+            html = response.read().decode("utf-8")
+    except Exception as exc:
+        raise RuntimeError(f"Could not download S&P 500 constituents: {exc}") from exc
+
+    tables = pd.read_html(StringIO(html))
     members = next(table for table in tables if "Symbol" in table.columns)
     columns = [column for column in ["Symbol", "Security", "GICS Sector"] if column in members.columns]
     members = members[columns].copy()
